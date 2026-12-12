@@ -1,0 +1,51 @@
+name: Firmware pack
+# Every day: if Meshtastic (Beta) or MeshCore published new firmware, build a
+# new Forge firmware pack and put it on the GitLab releases project, with
+# latest.json, which Forge reads (when online) to offer new firmware.
+# Runs on this public build repo (free minutes); the source is cloned from
+# GitLab (notoryx1/notoryx-forge) each run. Needs the GITLAB_TOKEN secret.
+on:
+  schedule:
+    - cron: "17 7 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Build even if nothing changed upstream"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: firmware-pack
+  cancel-in-progress: false
+jobs:
+  pack:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    defaults:
+      run:
+        working-directory: forge
+    steps:
+      - name: Get the source from GitLab
+        working-directory: .
+        shell: bash
+        env:
+          GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
+          REF: main
+        run: |
+          if [ -z "$GITLAB_TOKEN" ]; then echo "::error::Add the GITLAB_TOKEN secret (read_repository + api) to this repo"; exit 1; fi
+          git clone --quiet --depth 1 --branch "$REF" "https://oauth2:${GITLAB_TOKEN}@gitlab.com/notoryx1/notoryx-forge.git" forge
+          git -C forge log -1 --format='Building notoryx-forge %h: %s'
+      - name: Anything new upstream?
+        id: up
+        run: python3 -I tools/firmware_watch.py check >> "$GITHUB_OUTPUT"
+      - name: Build the pack
+        if: steps.up.outputs.changed == 'true' || inputs.force
+        run: python3 -I tools/build_firmware_pack.py --out pack --zip NOTORYX-Forge-firmware-pack.zip
+      - name: Put it on GitLab
+        if: steps.up.outputs.changed == 'true' || inputs.force
+        env:
+          GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
+        run: python3 -I tools/gitlab_publish.py pack pack NOTORYX-Forge-firmware-pack.zip
