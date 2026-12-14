@@ -30,6 +30,8 @@ env:
   TAG: ${{ inputs.tag }}
 jobs:
   firmware:
+    # Only when the installers carry firmware (always for releases).
+    if: inputs.with_firmware || inputs.tag != ''
     runs-on: ubuntu-22.04
     defaults:
       run:
@@ -62,6 +64,7 @@ jobs:
 
   app:
     needs: firmware
+    if: ${{ !failure() && !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
@@ -108,10 +111,10 @@ jobs:
           key: ${{ matrix.name }}
       - run: npm ci
       - name: Unpack the firmware pack into the app
-        if: inputs.with_firmware
+        if: inputs.with_firmware || inputs.tag != ''
         uses: actions/download-artifact@v4
         with: { name: firmware-pack, path: forge/pack }
-      - if: inputs.with_firmware
+      - if: inputs.with_firmware || inputs.tag != ''
         shell: bash
         run: |
           python3 -c "import zipfile; zipfile.ZipFile('pack/NOTORYX-Forge-firmware-pack.zip').extractall('src-tauri')"
@@ -195,7 +198,7 @@ jobs:
   publish:
     # With a tag only: name every installer NOTORYX-Forge_<version>_<platform>,
     # add SHA256SUMS, and publish them on GitLab.
-    if: inputs.tag != ''
+    if: ${{ inputs.tag != '' && !failure() && !cancelled() }}
     needs: [firmware, app]
     runs-on: ubuntu-22.04
     defaults:
