@@ -70,7 +70,7 @@ jobs:
       matrix:
         include:
           - name: macos-universal
-            os: macos-15
+            os: macos-15-intel  # Apple Silicon queue kept timing out; Intel builds the same universal app
             args: --target universal-apple-darwin --bundles app,dmg
           - name: windows-x64
             os: windows-latest
